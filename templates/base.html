@@ -1,0 +1,100 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="{{ ui_lang|default:'so' }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}{{ t.site_name }}{% endblock %}</title>
+
+  <script>
+    (function() {
+      try {
+        var theme = localStorage.getItem('doorasho_theme');
+        if (theme === 'dark' || (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          screens: {
+            'xs': '480px',
+            'sm': '600px',
+            'lg': '1024px',
+            '2xl': '1600px'
+          }
+        }
+      }
+    }
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=3">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header style="background-color: var(--bg-nav);" class="text-white sticky top-0 z-40 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 min-w-0">
+      <a href="{% url 'voting:landing' %}" class="flex items-center gap-2 font-bold text-base sm:text-lg tracking-tight text-white no-underline min-w-0">
+        <span class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+          </svg>
+        </span>
+        <span class="truncate">{{ t.site_name }}</span>
+      </a>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Language toggle SO / EN -->
+        <div class="hidden sm:flex items-center rounded-lg border border-white/20 overflow-hidden text-xs font-semibold">
+          <a href="?lang=so" class="px-2.5 py-2 min-h-[44px] flex items-center {% if ui_lang == 'so' %}bg-blue-600 text-white{% else %}text-slate-200 hover:bg-white/10{% endif %}">SO</a>
+          <a href="?lang=en" class="px-2.5 py-2 min-h-[44px] flex items-center {% if ui_lang == 'en' %}bg-blue-600 text-white{% else %}text-slate-200 hover:bg-white/10{% endif %}">EN</a>
+        </div>
+
+        <!-- Dark / Light toggle -->
+        <button
+          type="button"
+          onclick="toggleTheme()"
+          class="min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-lg border border-white/25 text-xs sm:text-sm font-medium text-white hover:bg-white/10 transition flex items-center gap-1.5 whitespace-nowrap"
+          aria-label="Toggle Dark/Light mode"
+        >
+          <span id="theme-icon"></span>
+          <span class="hidden xs:inline">{{ t.theme_toggle }}</span>
+          <span class="xs:hidden">🌓</span>
+        </button>
+
+        {% block nav_actions %}{% endblock %}
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-8 min-w-0">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    function toggleTheme() {
+      var html = document.documentElement;
+      var isDark = html.classList.toggle('dark');
+      try {
+        localStorage.setItem('doorasho_theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+      window.dispatchEvent(new CustomEvent('theme-changed', { detail: { dark: isDark } }));
+    }
+
+    function getCsrfToken() {
+      var meta = document.querySelector('meta[name="csrf-token"]');
+      return meta ? meta.getAttribute('content') : '';
+    }
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

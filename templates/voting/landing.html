@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}{{ setting.name }} - {{ t.site_name }}{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  <!-- Hero Section -->
+  <section class="rounded-2xl bg-[#0a2540] text-white px-5 py-10 sm:py-12 text-center shadow-lg">
+    <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight">{{ setting.name }}</h1>
+    <p class="mt-2 text-slate-300 text-sm sm:text-base">{{ t.tagline }}</p>
+
+    <div class="mt-4 flex justify-center">
+      {% if effective_status == 'OPEN' %}
+        <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-emerald-600 text-white">
+          {{ status_label }}
+        </span>
+      {% elif effective_status == 'PAUSED' %}
+        <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-amber-500 text-slate-950">
+          {{ status_label }}
+        </span>
+      {% elif effective_status == 'NOT_STARTED' %}
+        <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-blue-500 text-white">
+          {{ status_label }}
+        </span>
+      {% else %}
+        <span class="inline-flex items-center px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold bg-rose-600 text-white">
+          {{ status_label }}
+        </span>
+      {% endif %}
+    </div>
+
+    <!-- Countdown Timer -->
+    <div id="countdown-box" data-target="{{ target_iso }}" data-status="{{ effective_status }}" class="mt-6 flex justify-center gap-2.5 sm:gap-3.5">
+      <div class="bg-white/10 rounded-xl px-3.5 sm:px-5 py-3 min-w-[68px] sm:min-w-[82px]">
+        <div id="cd-days" class="text-2xl sm:text-3xl font-extrabold">0</div>
+        <div class="text-[11px] sm:text-xs text-slate-300 mt-0.5">{{ t.days }}</div>
+      </div>
+      <div class="bg-white/10 rounded-xl px-3.5 sm:px-5 py-3 min-w-[68px] sm:min-w-[82px]">
+        <div id="cd-hours" class="text-2xl sm:text-3xl font-extrabold">0</div>
+        <div class="text-[11px] sm:text-xs text-slate-300 mt-0.5">{{ t.hours }}</div>
+      </div>
+      <div class="bg-white/10 rounded-xl px-3.5 sm:px-5 py-3 min-w-[68px] sm:min-w-[82px]">
+        <div id="cd-mins" class="text-2xl sm:text-3xl font-extrabold">0</div>
+        <div class="text-[11px] sm:text-xs text-slate-300 mt-0.5">{{ t.minutes }}</div>
+      </div>
+      <div class="bg-white/10 rounded-xl px-3.5 sm:px-5 py-3 min-w-[68px] sm:min-w-[82px]">
+        <div id="cd-secs" class="text-2xl sm:text-3xl font-extrabold">0</div>
+        <div class="text-[11px] sm:text-xs text-slate-300 mt-0.5">{{ t.seconds }}</div>
+      </div>
+    </div>
+
+    <!-- Primary Actions -->
+    <div class="mt-7 flex flex-wrap justify-center gap-3">
+      <a href="{% url 'voting:login' %}" class="touch-btn btn-primary no-underline text-sm sm:text-base px-6">
+        {{ t.vote_now }}
+      </a>
+      <a href="{% url 'dashboard:index' %}" class="touch-btn border border-white/30 text-white hover:bg-white/10 no-underline text-sm sm:text-base px-5">
+        {{ t.go_dashboard }}
+      </a>
+      {% if show_public_results %}
+        <a href="{% url 'voting:public_results' %}" class="touch-btn bg-emerald-600 hover:bg-emerald-700 text-white no-underline text-sm sm:text-base px-5">
+          {{ t.public_results }}
+        </a>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Short Candidate List -->
+  <section class="app-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg sm:text-xl font-bold">{{ t.candidates }} ({{ candidates|length }})</h2>
+    </div>
+
+    {% if candidates %}
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {% for c in candidates %}
+          <div class="flex items-center gap-3.5 p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-subtle);">
+            {% if c.photo %}
+              <img src="{{ c.photo.url }}" alt="{{ c.full_name }}" class="w-14 h-14 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-color);">
+            {% else %}
+              <div class="w-14 h-14 rounded-xl flex items-center justify-center text-white font-bold text-lg shrink-0" style="background-color: {{ c.color }};">
+                {{ c.initials }}
+              </div>
+            {% endif %}
+            <div class="min-w-0">
+              <div class="font-bold truncate">{{ c.full_name }}</div>
+              <div class="text-sm text-blue-600 dark:text-blue-400 font-medium truncate">{{ c.party }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm" style="color: var(--text-muted);">Wali musharax lama diiwaangelin.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function() {
+    var box = document.getElementById('countdown-box');
+    if (!box) return;
+    var target = new Date(box.getAttribute('data-target')).getTime();
+    var status = box.getAttribute('data-status');
+
+    function updateCountdown() {
+      if (status === 'CLOSED' || isNaN(target)) {
+        document.getElementById('cd-days').textContent = '0';
+        document.getElementById('cd-hours').textContent = '0';
+        document.getElementById('cd-mins').textContent = '0';
+        document.getElementById('cd-secs').textContent = '0';
+        return;
+      }
+      var now = Date.now();
+      var diff = Math.max(0, Math.floor((target - now) / 1000));
+      var d = Math.floor(diff / 86400);
+      var h = Math.floor((diff % 86400) / 3600);
+      var m = Math.floor((diff % 3600) / 60);
+      var s = diff % 60;
+      document.getElementById('cd-days').textContent = d;
+      document.getElementById('cd-hours').textContent = h;
+      document.getElementById('cd-mins').textContent = m;
+      document.getElementById('cd-secs').textContent = s;
+    }
+
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+  })();
+</script>
+{% endblock %}

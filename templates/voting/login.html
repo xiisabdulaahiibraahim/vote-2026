@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.login_title }} - {{ t.site_name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-6 sm:mt-12">
+  <div class="app-card p-6 sm:p-8">
+    <h1 class="text-xl sm:text-2xl font-extrabold mb-5">{{ t.login_title }}</h1>
+
+    {% if error %}
+      <div class="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-sm font-medium">
+        {{ error }}
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'voting:login' %}" class="space-y-4">
+      {% csrf_token %}
+      <div>
+        <label for="voter_id" class="block text-sm font-semibold mb-1.5">{{ t.voter_id_label }}</label>
+        <input
+          id="voter_id"
+          name="voter_id"
+          type="text"
+          value="{{ voter_id_val }}"
+          placeholder="V001"
+          autocomplete="username"
+          required
+          class="app-input uppercase"
+        >
+      </div>
+
+      <div>
+        <label for="pin" class="block text-sm font-semibold mb-1.5">{{ t.pin_label }}</label>
+        <input
+          id="pin"
+          name="pin"
+          type="password"
+          inputmode="numeric"
+          pattern="[0-9]{4,6}"
+          maxlength="6"
+          placeholder="1234"
+          autocomplete="current-password"
+          required
+          class="app-input"
+        >
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <button type="submit" class="touch-btn btn-primary px-6">{{ t.login_btn }}</button>
+        <a href="{% url 'voting:landing' %}" class="touch-btn btn-outline no-underline">{{ t.back_btn }}</a>
+      </div>
+    </form>
+
+    {% if setting.allow_self_registration %}
+      <div class="mt-6 pt-5 border-t flex items-center justify-between gap-3 flex-wrap" style="border-color: var(--border-color);">
+        <span class="text-sm" style="color: var(--text-muted);">{{ t.no_id_question }}</span>
+        <a href="{% url 'voting:register' %}" class="touch-btn btn-outline text-sm no-underline">{{ t.register_btn }}</a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

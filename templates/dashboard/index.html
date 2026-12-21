@@ -1,0 +1,784 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ t.admin_title }} - {{ t.site_name }}{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  [x-cloak] { display: none !important; }
+  .sidebar-link {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.65rem 0.95rem;
+    border-radius: 0.7rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-align: left;
+    transition: all 0.15s ease;
+    color: var(--text-main);
+  }
+  .sidebar-link:hover {
+    background-color: var(--bg-subtle);
+  }
+  .sidebar-link.active {
+    background-color: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+  }
+  .leaflet-tooltip {
+    border-radius: 8px;
+    padding: 3px 8px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  }
+</style>
+{% endblock %}
+
+{% block nav_actions %}{% endblock %}
+
+{% block content %}
+{{ initial_results|json_script:"initial-results-data" }}
+
+<div x-data="adminDashboard(JSON.parse(document.getElementById('initial-results-data').textContent), {{ is_read_only|yesno:'true,false' }})" class="relative">
+
+  <!-- Toast Banner -->
+  <div x-show="toast.show" x-cloak class="fixed bottom-4 right-4 z-[80] max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white"
+       :class="toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'" x-text="toast.message"></div>
+
+  <!-- Mobile Top Menu Toggle Bar (sticky below top navbar on mobile/tablet) -->
+  <div class="lg:hidden no-print sticky top-16 z-30 flex items-center justify-between gap-2 mb-4 p-2.5 sm:p-3 app-card shadow-sm">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button type="button" @click="setSidebarOpen(!sidebarOpen)" class="touch-btn btn-primary px-3 text-sm shrink-0" aria-label="Fur ama xidh Menu-ga">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+        <span>Menu</span>
+      </button>
+      <span class="font-extrabold text-sm sm:text-base truncate" x-text="currentTabLabel()"></span>
+    </div>
+
+    <div class="flex items-center gap-1.5 text-xs font-bold shrink-0">
+      <span class="live-dot"></span>
+      <span class="px-2 py-0.5 rounded-full text-white"
+            :class="results.election.effective_status === 'OPEN' ? 'bg-emerald-600' : (results.election.effective_status === 'PAUSED' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600')"
+            x-text="results.election.status_label"></span>
+    </div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div x-show="sidebarOpen" x-cloak @click="setSidebarOpen(false)" class="fixed inset-0 z-[65] bg-slate-950/60 lg:hidden"></div>
+
+  <!-- Responsive Shell: Persistent Left Sidebar on Desktop, Slide-in Menu on Mobile -->
+  <div class="flex flex-col lg:flex-row gap-4 lg:gap-6 items-start min-w-0">
+
+    <aside
+      class="admin-sidebar no-print shrink-0 p-4"
+      :class="{ 'is-open': sidebarOpen }"
+    >
+      <div class="flex items-center justify-between lg:hidden mb-4 pb-3 border-b" style="border-color: var(--border-color);">
+        <span class="font-extrabold text-base">Admin Menu</span>
+        <button type="button" @click="setSidebarOpen(false)" class="w-10 h-10 rounded-lg border flex items-center justify-center text-xl font-bold" style="border-color: var(--border-color);" aria-label="Xidh Menu-ga">&times;</button>
+      </div>
+
+      <div class="hidden lg:block px-3 mb-3 text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">
+        Bogagga
+      </div>
+
+      <!-- Exact 6 Original Pages moved into Sidebar -->
+      <nav class="space-y-1.5">
+        <button type="button" @click="switchTab('live')" class="sidebar-link" :class="tab === 'live' ? 'active' : ''">
+          <span>📊</span><span>Natiijada Live</span>
+        </button>
+        <button type="button" @click="switchTab('candidates')" class="sidebar-link" :class="tab === 'candidates' ? 'active' : ''">
+          <span>👥</span><span>Musharaxiinta</span>
+        </button>
+        <button type="button" @click="switchTab('voters')" class="sidebar-link" :class="tab === 'voters' ? 'active' : ''">
+          <span>🪪</span><span>Codeeyayaasha</span>
+        </button>
+        <button type="button" @click="switchTab('locations')" class="sidebar-link" :class="tab === 'locations' ? 'active' : ''">
+          <span>📍</span><span>Goobaha</span>
+        </button>
+        <button type="button" @click="switchTab('control')" class="sidebar-link" :class="tab === 'control' ? 'active' : ''">
+          <span>⚙️</span>
+          <span class="flex-1">Xakamaynta</span>
+          <span x-show="results.unread_notifications > 0" class="px-1.5 py-0.5 text-xs rounded-full bg-rose-600 text-white" x-text="results.unread_notifications"></span>
+        </button>
+        <button type="button" @click="switchTab('reports')" class="sidebar-link" :class="tab === 'reports' ? 'active' : ''">
+          <span>📄</span><span>Warbixin</span>
+        </button>
+      </nav>
+
+      <!-- Account section: Language (mobile), Role (Super Admin / Admin / Observer), 2FA & Ka bax -->
+      <div class="mt-6 pt-4 border-t space-y-2" style="border-color: var(--border-color);">
+        <div class="sm:hidden flex items-center gap-2 px-1 pb-1">
+          <a href="?lang=so" class="flex-1 text-center py-2 rounded-lg border text-xs font-bold no-underline {% if ui_lang == 'so' %}bg-blue-600 text-white border-blue-600{% endif %}" style="border-color: var(--border-color);">Soomaali</a>
+          <a href="?lang=en" class="flex-1 text-center py-2 rounded-lg border text-xs font-bold no-underline {% if ui_lang == 'en' %}bg-blue-600 text-white border-blue-600{% endif %}" style="border-color: var(--border-color);">English</a>
+        </div>
+        <div class="px-3 py-2 rounded-xl flex items-center gap-2.5 border" style="background-color: var(--bg-subtle); border-color: var(--border-color);">
+          <span class="w-8 h-8 rounded-full bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+            {{ request.user.username|slice:":1"|upper }}
+          </span>
+          <div class="min-w-0">
+            <div class="text-sm font-extrabold truncate">{{ request.user.username }}</div>
+            <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 truncate">{{ user_role }}</div>
+          </div>
+        </div>
+        <a href="{% url 'dashboard:totp' %}" class="sidebar-link no-underline">
+          <span>🔐</span><span>2FA (TOTP)</span>
+        </a>
+        <a href="{% url 'dashboard:logout' %}" class="sidebar-link no-underline text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
+          <span>🚪</span><span>{{ t.logout_btn }}</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 min-w-0 w-full space-y-6">
+
+      <!-- ==================== PAGE 1: NATIIJADA LIVE (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'live'" class="space-y-6">
+        <!-- Live Header Row -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 text-sm font-bold">
+            <span class="live-dot"></span>
+            <span>Live</span>
+            <span class="px-3 py-0.5 rounded-full text-xs font-bold text-white"
+                  :class="results.election.effective_status === 'OPEN' ? 'bg-emerald-600' : (results.election.effective_status === 'PAUSED' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600')"
+                  x-text="results.election.status_label"></span>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-semibold" style="color: var(--text-muted);">
+            <span class="px-2.5 py-1 rounded-lg border" style="border-color: var(--border-color);" x-text="connectionMode + ' · ' + liveClock"></span>
+          </div>
+        </div>
+
+        <!-- Tie Notice (only when tied) -->
+        <div x-show="results.is_tie && results.kpis.votes_cast > 0" x-cloak class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-sm font-bold">
+          <span x-text="results.outcome_label"></span>
+        </div>
+
+        <!-- 4 KPI Cards Row -->
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="app-card p-5 sm:p-6">
+            <div class="text-3xl sm:text-4xl font-extrabold" x-text="results.kpis.total_voters">0</div>
+            <div class="text-xs sm:text-sm mt-1.5" style="color: var(--text-muted);">Codeeyayaal diiwaangashan</div>
+          </div>
+          <div class="app-card p-5 sm:p-6">
+            <div class="text-3xl sm:text-4xl font-extrabold" x-text="results.kpis.votes_cast">0</div>
+            <div class="text-xs sm:text-sm mt-1.5" style="color: var(--text-muted);">Codad la dhiibtay</div>
+          </div>
+          <div class="app-card p-5 sm:p-6">
+            <div class="text-3xl sm:text-4xl font-extrabold" x-text="results.kpis.turnout_pct + '%'">0%</div>
+            <div class="text-xs sm:text-sm mt-1.5" style="color: var(--text-muted);">Ka qaybgal (Turnout)</div>
+          </div>
+          <div class="app-card p-5 sm:p-6">
+            <div class="text-3xl sm:text-4xl font-extrabold" x-text="results.kpis.remaining_voters">0</div>
+            <div class="text-xs sm:text-sm mt-1.5" style="color: var(--text-muted);">Wali ma codaynin</div>
+          </div>
+        </div>
+
+        <!-- Row 2: Musharaxiinta Leaderboard (FULL WIDTH) -->
+        <div class="app-card p-5 sm:p-7 space-y-5 w-full">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xl sm:text-2xl font-extrabold">Musharaxiinta</h2>
+            <span class="text-xs sm:text-sm font-semibold" style="color: var(--text-muted);" x-text="results.kpis.votes_cast + ' cod · ' + results.kpis.turnout_pct + '% turnout'"></span>
+          </div>
+          <div class="space-y-5">
+            <template x-for="(c, idx) in results.candidates" :key="c.id">
+              <div class="space-y-2 p-3.5 sm:p-4 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-subtle);">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 border"
+                          style="border-color: var(--border-color); background-color: var(--bg-card);" x-text="'#' + (idx + 1)"></span>
+                    <template x-if="c.photo_url">
+                      <img :src="c.photo_url" :alt="c.full_name" class="w-12 h-12 sm:w-16 sm:h-16 rounded-full object-cover shrink-0 border-2 shadow-sm" style="border-color: var(--border-color);">
+                    </template>
+                    <template x-if="!c.photo_url">
+                      <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full flex items-center justify-center text-white font-extrabold text-base sm:text-xl shrink-0 shadow-sm"
+                           :style="'background-color:' + c.color" x-text="c.initials"></div>
+                    </template>
+                    <div class="min-w-0">
+                      <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                        <span class="font-extrabold text-sm sm:text-lg" x-text="c.full_name"></span>
+                        <span x-show="c.is_leader" class="px-2 py-0.5 rounded-full text-[11px] sm:text-xs font-bold bg-amber-400 text-slate-950">Hoggaamiye</span>
+                      </div>
+                      <div class="text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400 truncate" x-text="c.party"></div>
+                    </div>
+                  </div>
+                  <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0" style="border-color: var(--border-color);">
+                    <div class="flex items-baseline gap-1.5 sm:block sm:text-right">
+                      <span class="font-extrabold text-2xl sm:text-3xl leading-none" x-text="c.votes"></span>
+                      <span class="text-[11px] font-semibold sm:block sm:mt-0.5" style="color: var(--text-muted);">cod</span>
+                    </div>
+                    <div class="inline-flex px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-extrabold text-white" :style="'background-color:' + c.color" x-text="c.percentage.toFixed(1) + '%'"></div>
+                  </div>
+                </div>
+                <div class="w-full h-3.5 rounded-full overflow-hidden" style="background-color: var(--bg-card);">
+                  <div class="h-full rounded-full transition-all duration-300" :style="'width:' + c.percentage + '%; background-color:' + c.color"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Row 3: Qaybinta codadka (Donut) moved right below Musharaxiinta -->
+        <div class="app-card p-5 sm:p-6 flex flex-col w-full">
+          <h2 class="text-lg sm:text-xl font-extrabold mb-3">Qaybinta codadka</h2>
+          <div class="relative flex-1 min-h-[300px] sm:min-h-[340px] max-w-xl mx-auto w-full">
+            <canvas id="donutChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Row 3: Codadka waqtiga (Line) + Goobaha (ugu badan ilaa ugu yar) -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div class="app-card p-5 sm:p-6">
+            <h2 class="text-lg sm:text-xl font-extrabold mb-3">Codadka waqtiga</h2>
+            <div class="relative h-[250px]">
+              <canvas id="lineChart"></canvas>
+            </div>
+            <div class="mt-2.5 text-xs font-medium" style="color: var(--text-muted);" x-text="timelineRangeLabel()"></div>
+          </div>
+
+          <div class="app-card p-5 sm:p-6 space-y-4">
+            <h2 class="text-lg sm:text-xl font-extrabold">Goobaha (ugu badan ilaa ugu yar)</h2>
+            <div class="space-y-4">
+              <template x-for="loc in results.locations" :key="loc.id">
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-sm sm:text-base" x-text="loc.name"></span>
+                      <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
+                            :class="loc.status === 'ACTIVE' ? 'bg-emerald-600' : (loc.status === 'SUSPENDED' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600')"
+                            x-text="loc.status === 'ACTIVE' ? 'Active' : loc.status"></span>
+                    </div>
+                    <span class="font-extrabold text-sm sm:text-base" x-text="loc.votes"></span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full overflow-hidden" style="background-color: var(--bg-subtle);">
+                    <div class="h-full rounded-full bg-blue-600 transition-all duration-300" :style="'width:' + loc.bar_pct + '%'"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 4: Bar Chart + Fixed Leaflet Map -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div class="app-card p-5 sm:p-6">
+            <h2 class="text-lg sm:text-xl font-extrabold mb-3">Isbarbardhigga Musharaxiinta (Bar)</h2>
+            <div class="relative h-[300px]">
+              <canvas id="barChart"></canvas>
+            </div>
+          </div>
+
+          <div class="app-card p-5 sm:p-6 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-lg sm:text-xl font-extrabold">Khariidadda Goobaha</h2>
+              <div class="flex items-center gap-3 text-[11px] font-semibold">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Active</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Suspended</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Closed</span>
+              </div>
+            </div>
+            <div id="locationsMap" class="w-full h-[300px] rounded-xl overflow-hidden border relative z-0" style="border-color: var(--border-color);"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: MUSHARAXIINTA (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'candidates'" x-cloak class="space-y-6">
+        <div class="candidate-grid">
+          <template x-for="c in candidatesAdmin" :key="c.id">
+            <article class="app-card p-4 sm:p-5 flex flex-col items-center text-center justify-between gap-4">
+              <div class="w-full flex flex-col items-center">
+                <template x-if="c.photo_url">
+                  <img :src="c.photo_url" :alt="c.full_name" class="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-2 shadow-sm" style="border-color: var(--border-color);">
+                </template>
+                <template x-if="!c.photo_url">
+                  <div class="w-28 h-28 sm:w-32 sm:h-32 rounded-full flex items-center justify-center text-white font-extrabold text-3xl shadow-sm"
+                       :style="'background-color:' + c.color" x-text="c.initials"></div>
+                </template>
+                <h3 class="mt-3.5 text-base font-extrabold leading-snug" x-text="c.full_name"></h3>
+                <div class="mt-0.5 text-xs sm:text-sm font-semibold text-blue-600 dark:text-blue-400" x-text="c.party"></div>
+              </div>
+
+              <div x-show="!isReadOnly" class="w-full space-y-2">
+                <button type="button" @click="openCandEdit(c)" class="touch-btn btn-primary w-full text-sm">Wax ka beddel</button>
+                <button type="button" @click="confirmCandDelete(c)" class="touch-btn bg-rose-600 hover:bg-rose-700 text-white w-full text-sm">Tirtir</button>
+              </div>
+            </article>
+          </template>
+        </div>
+
+        <!-- Inline "Ku dar musharax" Card matching screenshot -->
+        <div x-show="!isReadOnly" class="app-card p-5 sm:p-6 space-y-4">
+          <h2 class="text-xl font-extrabold">Ku dar musharax</h2>
+          <form @submit.prevent="saveCandidateInline()" class="space-y-4">
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Magaca</label>
+              <input type="text" x-model="candInline.full_name" required class="app-input">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Xisbiga / summadda</label>
+              <input type="text" x-model="candInline.party" required class="app-input">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Barnaamijka kooban</label>
+              <input type="text" x-model="candInline.bio" class="app-input">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <div class="sm:col-span-3">
+                <label class="block text-sm font-semibold mb-1.5">Sawir</label>
+                <input id="inlineCandPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" @change="onCandInlinePhotoSelected($event)" class="app-input py-2">
+              </div>
+              <div>
+                <label class="block text-sm font-semibold mb-1.5">Midab</label>
+                <input type="color" x-model="candInline.color" class="h-11 w-full rounded-lg cursor-pointer">
+              </div>
+            </div>
+            <div x-show="candInline.previewUrl" class="flex items-center gap-3">
+              <img :src="candInline.previewUrl" class="w-16 h-16 rounded-full object-cover border">
+              <span class="text-xs" style="color: var(--text-muted);">Hordhaca sawirka (400×400 otomaatig)</span>
+            </div>
+            <div class="pt-1">
+              <button type="submit" :disabled="loadingAction" class="touch-btn btn-primary px-6">Ku dar musharax</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: CODEEYAYAASHA (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'voters'" x-cloak class="space-y-5">
+        <!-- Inline "Ku dar codeeye" Card matching screenshot -->
+        <div x-show="!isReadOnly" class="app-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-extrabold">Ku dar codeeye</h2>
+            <button type="button" @click="importModal = { open: true, file: null, result: null }" class="touch-btn btn-outline text-xs">Import CSV / Excel</button>
+          </div>
+          <form @submit.prevent="createVoterInline()" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <input type="text" x-model="voterInline.full_name" placeholder="Magac" required class="app-input sm:col-span-5">
+            <select x-model="voterInline.location_id" class="app-input sm:col-span-3">
+              <template x-for="loc in results.locations" :key="loc.id">
+                <option :value="loc.id" x-text="loc.name"></option>
+              </template>
+            </select>
+            <input type="text" inputmode="numeric" maxlength="6" x-model="voterInline.pin" placeholder="PIN (ikhtiyaar)" class="app-input sm:col-span-2">
+            <button type="submit" :disabled="loadingAction" class="touch-btn btn-primary sm:col-span-2">Ku dar</button>
+          </form>
+        </div>
+
+        <!-- Search & Filter bar -->
+        <div class="app-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input type="text" x-model="voterQuery" @input.debounce.300ms="loadVoters()" placeholder="Raadi ID, magac, ama telefoon..." class="app-input">
+          <select x-model="voterLocationFilter" @change="loadVoters()" class="app-input">
+            <option value="">Dhammaan Goobaha</option>
+            <template x-for="loc in results.locations" :key="loc.id">
+              <option :value="loc.id" x-text="loc.name"></option>
+            </template>
+          </select>
+          <select x-model="voterStatusFilter" @change="loadVoters()" class="app-input">
+            <option value="">Dhammaan Xaaladaha</option>
+            <option value="waiting">Sugaya</option>
+            <option value="voted">Wuu codeeyay</option>
+            <option value="blocked">Block</option>
+          </select>
+        </div>
+
+        <!-- Clean Voters Table matching screenshot -->
+        <div class="app-card overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="border-b text-xs uppercase" style="border-color: var(--border-color); color: var(--text-muted);">
+              <tr>
+                <th class="p-4">ID</th>
+                <th class="p-4">PIN</th>
+                <th class="p-4">Magac</th>
+                <th class="p-4">Goob</th>
+                <th class="p-4">Xaalad</th>
+                <th x-show="!isReadOnly" class="p-4 text-right"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--border-color);">
+              <template x-for="v in voters" :key="v.id">
+                <tr>
+                  <td class="p-4 font-mono font-bold" x-text="v.voter_id"></td>
+                  <td class="p-4 font-mono text-xs" style="color: var(--text-muted);" title="PIN waa la hash gareeyay (Argon2). Taabo 'PIN cusub' si aad u hesho mid cusub.">
+                    ••••
+                  </td>
+                  <td class="p-4 font-medium" x-text="v.full_name"></td>
+                  <td class="p-4" x-text="v.location_name"></td>
+                  <td class="p-4">
+                    <span class="px-3 py-1 rounded-full text-xs font-bold text-white"
+                          :class="v.is_blocked ? 'bg-rose-600' : (v.has_voted ? 'bg-emerald-600' : 'bg-amber-500 text-slate-950')"
+                          x-text="v.status_label"></span>
+                  </td>
+                  <td x-show="!isReadOnly" class="p-4 text-right">
+                    <div class="inline-flex flex-wrap gap-2 justify-end">
+                      <button type="button" @click="toggleVoterBlock(v)" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800" style="border-color: var(--border-color);" x-text="v.is_blocked ? 'Fur' : 'Block'"></button>
+                      <button type="button" @click="resetVoterPin(v)" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800" style="border-color: var(--border-color);">PIN cusub</button>
+                      <button type="button" @click="deleteVoter(v)" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">Tirtir</button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: GOOBAHA (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'locations'" x-cloak class="space-y-5">
+        <div class="app-card p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl font-extrabold">Goobaha codaynta</h2>
+            <button x-show="!isReadOnly" type="button" @click="openLocCreate()" class="touch-btn btn-outline text-xs">+ Lat/Lng</button>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs uppercase" style="border-color: var(--border-color); color: var(--text-muted);">
+                <tr>
+                  <th class="py-3 pr-4">Goob</th>
+                  <th class="py-3 px-4">Codad</th>
+                  <th class="py-3 px-4">Xaalad</th>
+                  <th x-show="!isReadOnly" class="py-3 pl-4 text-right"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y" style="border-color: var(--border-color);">
+                <template x-for="loc in results.locations" :key="loc.id">
+                  <tr>
+                    <td class="py-4 pr-4 font-semibold" x-text="loc.name"></td>
+                    <td class="py-4 px-4 font-bold" x-text="loc.votes"></td>
+                    <td class="py-4 px-4">
+                      <span class="px-3.5 py-1 rounded-full text-xs font-bold text-white"
+                            :class="loc.status === 'ACTIVE' ? 'bg-emerald-600' : (loc.status === 'SUSPENDED' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600')"
+                            x-text="loc.status === 'ACTIVE' ? 'Active' : loc.status"></span>
+                    </td>
+                    <td x-show="!isReadOnly" class="py-4 pl-4 text-right">
+                      <div class="inline-flex flex-wrap gap-2 justify-end">
+                        <button x-show="loc.status === 'ACTIVE'" type="button" @click="setLocationStatus(loc, 'SUSPENDED')" class="touch-btn bg-rose-600 hover:bg-rose-700 text-white text-xs px-4 py-1.5 min-h-[38px]">Jooji</button>
+                        <button x-show="loc.status !== 'ACTIVE'" type="button" @click="setLocationStatus(loc, 'ACTIVE')" class="touch-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-4 py-1.5 min-h-[38px]">Fur</button>
+                        <button type="button" @click="openLocEdit(loc)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold" style="border-color: var(--border-color);">Wax ka beddel</button>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Inline "Ku dar goob" Card matching screenshot -->
+        <div x-show="!isReadOnly" class="app-card p-5 space-y-3">
+          <h3 class="text-lg font-extrabold">Ku dar goob</h3>
+          <form @submit.prevent="createLocationInline()" class="flex flex-col sm:flex-row gap-3">
+            <input type="text" x-model="locInline.name" placeholder="Magaca goobta" required class="app-input flex-1">
+            <button type="submit" :disabled="loadingAction" class="touch-btn btn-primary px-6">Ku dar</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 5: XAKAMAYNTA (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'control'" x-cloak class="space-y-6">
+        <div class="app-card p-5 sm:p-6 space-y-5">
+          <div class="space-y-1.5">
+            <h2 class="text-xl font-extrabold">Xakamaynta codaynta</h2>
+            <div class="text-sm flex items-center gap-2">
+              <span>Xaalad:</span>
+              <span class="px-3 py-0.5 rounded-full text-xs font-bold text-white"
+                    :class="results.election.effective_status === 'OPEN' ? 'bg-emerald-600' : (results.election.effective_status === 'PAUSED' ? 'bg-amber-500 text-slate-950' : 'bg-rose-600')"
+                    x-text="results.election.status_label"></span>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Magaca doorashada</label>
+              <input type="text" x-model="electionForm.name" :disabled="isReadOnly" class="app-input">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Bilowga</label>
+              <input type="datetime-local" x-model="electionForm.start_at" :disabled="isReadOnly" class="app-input">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold mb-1.5">Dhammaadka (si otomaatig ah ayay u xidhmaysaa)</label>
+              <input type="datetime-local" x-model="electionForm.end_at" :disabled="isReadOnly" class="app-input">
+            </div>
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" x-model="electionForm.show_public_results" :disabled="isReadOnly" class="w-5 h-5">
+              <span class="text-sm font-semibold">Natiijada dadweynaha tus marka la xidho</span>
+            </label>
+
+            <div x-show="!isReadOnly" class="flex flex-wrap gap-2.5 pt-1">
+              <button type="button" @click="saveElectionSettings()" :disabled="loadingAction" class="touch-btn btn-primary px-5">Kaydi</button>
+              <button type="button" @click="toggleSelfRegistration()" :disabled="loadingAction" class="touch-btn btn-outline px-4"
+                      x-text="'Is diiwaangelin: ' + (electionForm.allow_self_registration ? 'Furan' : 'Xidhan')"></button>
+              <button type="button" @click="electionAction('pause')" class="touch-btn btn-outline px-5">Jooji</button>
+              <button type="button" @click="electionAction('resume')" class="touch-btn bg-emerald-600 hover:bg-emerald-700 text-white px-5">Sii wad</button>
+              <button type="button" @click="closeConfirmStep = 1" class="touch-btn bg-rose-600 hover:bg-rose-700 text-white px-5">Xidh si rasmi ah</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="app-card p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-extrabold">Ogeysiisyada</h2>
+            <button x-show="!isReadOnly" type="button" @click="markNotificationsRead()" class="text-xs font-semibold text-blue-600 dark:text-blue-400">Calaamadee la akhriyay</button>
+          </div>
+          <div class="space-y-2.5 max-h-[360px] overflow-y-auto">
+            <template x-for="n in results.notifications" :key="n.id">
+              <div class="p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-subtle);">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-sm" x-text="n.title"></span>
+                  <span class="text-[11px]" style="color: var(--text-muted);" x-text="n.created_at"></span>
+                </div>
+                <p class="text-xs mt-1" style="color: var(--text-muted);" x-text="n.body"></p>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 6: WARBIXIN (EXACT SCREENSHOT LAYOUT) ==================== -->
+      <section x-show="tab === 'reports'" x-cloak class="space-y-6">
+        <div class="app-card p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 class="text-xl font-extrabold">Warbixinta natiijada</h2>
+            <p class="text-sm mt-1" style="color: var(--text-muted);"
+               x-text="results.election.effective_status === 'CLOSED' ? ('Natiijada Rasmiga ah: ' + results.outcome_label) : 'Guuleystaha waxaa la ku dhawaaqayaa marka codaynta la xidho.'"></p>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs uppercase" style="border-color: var(--border-color); color: var(--text-muted);">
+                <tr>
+                  <th class="py-3 pr-4">Musharax</th>
+                  <th class="py-3 px-4">Codad</th>
+                  <th class="py-3 pl-4">%</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y" style="border-color: var(--border-color);">
+                <template x-for="c in results.candidates" :key="c.id">
+                  <tr>
+                    <td class="py-3.5 pr-4 font-semibold">
+                      <span x-text="c.full_name"></span>
+                      <span x-show="c.is_leader" class="ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-400 text-slate-950">Hoggaamiye</span>
+                    </td>
+                    <td class="py-3.5 px-4 font-bold" x-text="c.votes"></td>
+                    <td class="py-3.5 pl-4" x-text="c.percentage.toFixed(1) + '%'"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex flex-wrap gap-3 pt-2 no-print">
+            <button type="button" @click="copyResultsCsv()" class="touch-btn btn-primary text-sm">Koobi CSV</button>
+            <a href="/api/admin/export/pdf" class="touch-btn btn-outline no-underline text-sm">Soo deji PDF</a>
+            <a href="/api/admin/export/xlsx" class="touch-btn bg-emerald-600 hover:bg-emerald-700 text-white no-underline text-sm">Soo deji Excel (.xlsx)</a>
+            <a href="/api/admin/export/csv" class="touch-btn btn-outline no-underline text-sm">Soo deji CSV</a>
+            <button type="button" onclick="window.print()" class="touch-btn btn-outline text-sm">Daabac (Print)</button>
+          </div>
+        </div>
+
+        <div class="app-card p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-extrabold">Kaydka Database-ka (Backups - 14 Maalmood)</h2>
+            <button x-show="!isReadOnly" type="button" @click="runManualBackup()" :disabled="loadingAction" class="touch-btn btn-outline text-sm">Samee Backup Hadda</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs uppercase" style="border-color: var(--border-color); color: var(--text-muted);">
+                <tr><th class="p-2.5">Faylka</th><th class="p-2.5">Cabbirka</th><th class="p-2.5">Taariikhda</th></tr>
+              </thead>
+              <tbody>
+                <template x-for="b in backups" :key="b.id">
+                  <tr class="border-b" style="border-color: var(--border-color);">
+                    <td class="p-2.5 font-mono text-xs" x-text="b.file"></td>
+                    <td class="p-2.5 text-xs" x-text="b.size + ' bytes'"></td>
+                    <td class="p-2.5 text-xs" x-text="b.created_at"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="app-card p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-extrabold">Audit Log (Amniga &amp; Ficilada)</h2>
+            <input type="text" x-model="auditQuery" @input.debounce.300ms="loadAuditLogs()" placeholder="Raadi ficil, user, IP..." class="app-input max-w-xs">
+          </div>
+          <div class="overflow-x-auto max-h-[380px]">
+            <table class="w-full text-xs sm:text-sm text-left">
+              <thead class="border-b text-xs uppercase" style="border-color: var(--border-color); color: var(--text-muted);">
+                <tr><th class="p-2.5">Waqti</th><th class="p-2.5">Actor</th><th class="p-2.5">Ficil</th><th class="p-2.5">Faahfaahin</th><th class="p-2.5">IP</th></tr>
+              </thead>
+              <tbody>
+                <template x-for="log in auditLogs" :key="log.id">
+                  <tr class="border-b" style="border-color: var(--border-color);">
+                    <td class="p-2.5 whitespace-nowrap" x-text="new Date(log.created_at).toLocaleString()"></td>
+                    <td class="p-2.5 font-semibold" x-text="log.actor_username"></td>
+                    <td class="p-2.5 font-mono text-xs" x-text="log.action"></td>
+                    <td class="p-2.5 font-mono text-xs" x-text="JSON.stringify(log.details)"></td>
+                    <td class="p-2.5 font-mono text-xs" x-text="log.ip || '-'"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Candidate Add/Edit Modal -->
+  <div x-show="candModal.open" x-cloak class="modal-backdrop" @click.self="candModal.open = false">
+    <div class="modal-panel space-y-4">
+      <h3 class="text-lg font-extrabold" x-text="candModal.editId ? 'Wax ka beddel Musharax' : 'Ku dar Musharax'"></h3>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Magaca oo buuxa</label>
+          <input type="text" x-model="candModal.full_name" class="app-input">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Xisbiga / Summadda</label>
+          <input type="text" x-model="candModal.party" class="app-input">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Barnaamij kooban (Bio)</label>
+          <textarea x-model="candModal.bio" rows="2" class="app-input"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Midab</label>
+            <input type="color" x-model="candModal.color" class="h-11 w-full rounded-lg cursor-pointer">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Kala sarayn (Ordering)</label>
+            <input type="number" x-model="candModal.position" class="app-input">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Sawirka (JPG/PNG/WebP, max 3MB)</label>
+          <input type="file" accept="image/jpeg,image/png,image/webp" @change="onCandPhotoSelected($event)" class="text-sm">
+          <div x-show="candModal.previewUrl" class="mt-2 flex items-center gap-3">
+            <img :src="candModal.previewUrl" class="w-16 h-16 rounded-xl object-cover border">
+            <button type="button" @click="clearCandPhoto()" class="text-xs text-rose-600 font-semibold">Ka saar sawirka</button>
+          </div>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="button" @click="saveCandidate()" :disabled="loadingAction" class="touch-btn btn-primary flex-1">Kaydi</button>
+        <button type="button" @click="candModal.open = false" class="touch-btn btn-outline">Tag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Candidate Delete Confirmation Modal -->
+  <div x-show="candDeleteModal.open" x-cloak class="modal-backdrop" @click.self="candDeleteModal.open = false">
+    <div class="modal-panel space-y-4">
+      <h3 class="text-lg font-extrabold text-rose-600">Tirtir Musharax</h3>
+      <p class="text-sm">
+        Ma hubtaa inaad tirtirto <strong x-text="candDeleteModal.name"></strong>?
+        Musharaxan wuxuu leeyahay <strong x-text="candDeleteModal.votes_count"></strong> cod oo la tirtiri doono.
+      </p>
+      <div class="flex gap-2">
+        <button type="button" @click="deleteCandidate()" :disabled="loadingAction" class="touch-btn bg-rose-600 text-white flex-1">Haa, tirtir</button>
+        <button type="button" @click="candDeleteModal.open = false" class="touch-btn btn-outline">Tag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- One-time PIN Reveal Modal -->
+  <div x-show="pinRevealModal.open" x-cloak class="modal-backdrop" @click.self="pinRevealModal.open = false">
+    <div class="modal-panel space-y-4 text-center">
+      <h3 class="text-lg font-extrabold">Aqoonsiga Codeeyaha (Mar keliya)</h3>
+      <p class="text-sm" x-text="pinRevealModal.full_name"></p>
+      <div class="p-4 rounded-xl border font-mono text-lg space-y-1" style="background-color: var(--bg-subtle); border-color: var(--border-color);">
+        <div>ID: <strong x-text="pinRevealModal.voter_id"></strong></div>
+        <div>PIN: <strong class="text-emerald-600" x-text="pinRevealModal.pin"></strong></div>
+      </div>
+      <p class="text-xs" style="color: var(--text-muted);">Fadlan qor PIN-kan hadda; dib looma arki karo sababtoo ah waa la hash gareeyay.</p>
+      <button type="button" @click="pinRevealModal.open = false" class="touch-btn btn-primary w-full">Fahmay</button>
+    </div>
+  </div>
+
+  <!-- CSV/Excel Import Modal -->
+  <div x-show="importModal.open" x-cloak class="modal-backdrop" @click.self="importModal.open = false">
+    <div class="modal-panel space-y-4">
+      <h3 class="text-lg font-extrabold">Import Codeeyayaal (CSV / Excel)</h3>
+      <p class="text-xs" style="color: var(--text-muted);">Tiirarka loo baahan yahay: <code>full_name</code> (ama <code>magac</code>), <code>location</code> (ama <code>goob</code>), <code>phone</code> (ikhtiyaar).</p>
+      <input type="file" accept=".csv,.xlsx" @change="importModal.file = $event.target.files[0]" class="text-sm">
+      <div x-show="importModal.result" class="p-3 rounded-xl border text-xs space-y-2" style="background-color: var(--bg-subtle); border-color: var(--border-color);">
+        <div>La soo geliyay: <strong x-text="importModal.result?.imported_count"></strong></div>
+        <button type="button" @click="downloadImportedCsv()" class="touch-btn btn-primary text-xs w-full">Soo deji CSV (ID + PIN)</button>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" @click="importVoters()" :disabled="loadingAction || !importModal.file" class="touch-btn btn-primary flex-1">Soo geli</button>
+        <button type="button" @click="importModal.open = false" class="touch-btn btn-outline">Xidh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Location Add/Edit Modal -->
+  <div x-show="locModal.open" x-cloak class="modal-backdrop" @click.self="locModal.open = false">
+    <div class="modal-panel space-y-4">
+      <h3 class="text-lg font-extrabold" x-text="locModal.editId ? 'Wax ka beddel Goob' : 'Ku dar Goob'"></h3>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Magaca Goobta</label>
+          <input type="text" x-model="locModal.name" class="app-input">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Gobolka</label>
+          <input type="text" x-model="locModal.region" class="app-input">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Latitude</label>
+            <input type="number" step="0.000001" x-model="locModal.latitude" class="app-input">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Longitude</label>
+            <input type="number" step="0.000001" x-model="locModal.longitude" class="app-input">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Xaaladda</label>
+          <select x-model="locModal.status" class="app-input">
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="SUSPENDED">SUSPENDED</option>
+            <option value="CLOSED">CLOSED</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" @click="saveLocation()" :disabled="loadingAction" class="touch-btn btn-primary flex-1">Kaydi</button>
+        <button type="button" @click="locModal.open = false" class="touch-btn btn-outline">Tag</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Double Confirmation Modal for Official Close -->
+  <div x-show="closeConfirmStep > 0" x-cloak class="modal-backdrop" @click.self="closeConfirmStep = 0">
+    <div class="modal-panel space-y-4">
+      <h3 class="text-lg font-extrabold text-rose-600" x-text="closeConfirmStep === 1 ? 'Xaqiijin 1/2: Xidh Codaynta' : 'Xaqiijin 2/2: Go\'aanka Ugu Dambeeya'"></h3>
+      <p class="text-sm" x-text="closeConfirmStep === 1 ? 'Ma hubtaa inaad si rasmi ah u xidho doorashada? Cod cusub lama aqbali doono.' : 'Ficilkan dib looma celin karo. Taabo Xaqiiji si aad u xidho.'"></p>
+      <div class="flex gap-2">
+        <button x-show="closeConfirmStep === 1" type="button" @click="closeConfirmStep = 2" class="touch-btn bg-amber-500 text-slate-950 flex-1">Sii wad</button>
+        <button x-show="closeConfirmStep === 2" type="button" @click="electionAction('close')" class="touch-btn bg-rose-600 text-white flex-1">Xaqiiji Xidhitaanka</button>
+        <button type="button" @click="closeConfirmStep = 0" class="touch-btn btn-outline">Tag</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'js/dashboard.js' %}?v=3"></script>
+{% endblock %}

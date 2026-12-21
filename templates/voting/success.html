@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.success_title }} - {{ t.site_name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto mt-8 sm:mt-14">
+  <div class="app-card p-8 sm:p-10 text-center space-y-5">
+    <div class="w-16 h-16 rounded-full bg-emerald-600 text-white mx-auto flex items-center justify-center shadow-md">
+      <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+      </svg>
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-extrabold">{{ t.success_title }}</h1>
+    <p class="text-base leading-relaxed" style="color: var(--text-muted);">
+      Waxaad u codaysay <strong style="color: var(--text-main);">{{ candidate_name }}</strong>. Codkaagii waa la gudbiyey. Waad ku mahadsantahay codayntaada!
+    </p>
+    <div class="pt-2">
+      <a href="{% url 'voting:landing' %}" class="touch-btn btn-primary px-8 no-underline">{{ t.done_btn }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

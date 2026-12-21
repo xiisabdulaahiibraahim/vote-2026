@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}{{ t.register_title }} - {{ t.site_name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-6 sm:mt-10">
+  <div class="app-card p-6 sm:p-8">
+    <h1 class="text-xl sm:text-2xl font-extrabold mb-4">{{ t.register_title }}</h1>
+
+    {% if created_voter %}
+      <div class="p-5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 space-y-3">
+        <div class="text-emerald-700 dark:text-emerald-300 font-bold text-lg">Diiwaangelinta waa guul!</div>
+        <p class="text-base font-semibold">
+          ID-gaaga: <span class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-mono">{{ created_voter.voter_id }}</span>, xasuuso PIN-kaaga.
+        </p>
+        <p class="text-xs" style="color: var(--text-muted);">
+          Fadlan meel ammaan ah ku qor ID-gaaga iyo PIN-kaaga. Si aad u codaysid, ku gal ID-gan bogga gelitaanka.
+        </p>
+        <div class="pt-2 flex gap-3">
+          <a href="{% url 'voting:login' %}" class="touch-btn btn-primary no-underline">{{ t.vote_now }}</a>
+          <a href="{% url 'voting:landing' %}" class="touch-btn btn-outline no-underline">{{ t.back_btn }}</a>
+        </div>
+      </div>
+    {% elif not setting.allow_self_registration %}
+      <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm">
+        Is-diiwaangelinta codeeyaha hadda way xidhantahay. Fadlan la xidhiidh maamulka doorashada.
+      </div>
+      <div class="mt-4">
+        <a href="{% url 'voting:login' %}" class="touch-btn btn-outline no-underline">{{ t.back_btn }}</a>
+      </div>
+    {% else %}
+      {% if error %}
+        <div class="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-sm font-medium">
+          {{ error }}
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'voting:register' %}" class="space-y-4">
+        {% csrf_token %}
+        <div>
+          <label for="full_name" class="block text-sm font-semibold mb-1.5">{{ t.full_name }}</label>
+          <input id="full_name" name="full_name" type="text" required placeholder="Tusaale: Cali Maxamed Xasan" class="app-input">
+        </div>
+
+        <div>
+          <label for="location_id" class="block text-sm font-semibold mb-1.5">{{ t.location }}</label>
+          <select id="location_id" name="location_id" required class="app-input">
+            <option value="">-- Dooro Goobta --</option>
+            {% for loc in locations %}
+              <option value="{{ loc.id }}">{{ loc.name }} ({{ loc.region }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label for="phone" class="block text-sm font-semibold mb-1.5">{{ t.phone_optional }}</label>
+          <input id="phone" name="phone" type="tel" placeholder="+252 61 ..." class="app-input">
+        </div>
+
+        <div>
+          <label for="pin" class="block text-sm font-semibold mb-1.5">{{ t.choose_pin }}</label>
+          <input
+            id="pin"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]{4,6}"
+            minlength="4"
+            maxlength="6"
+            required
+            placeholder="4-6 lambar"
+            class="app-input"
+          >
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <button type="submit" class="touch-btn btn-primary px-6">{{ t.create_account }}</button>
+          <a href="{% url 'voting:login' %}" class="touch-btn btn-outline no-underline">{{ t.back_btn }}</a>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
