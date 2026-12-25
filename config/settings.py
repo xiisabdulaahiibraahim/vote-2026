@@ -4,6 +4,7 @@ Django settings for Doorasho Online (Online Voting System).
 import os
 from pathlib import Path
 import environ
+import dj_database_url
 try:
     from celery.schedules import crontab
 except ImportError:
@@ -24,18 +25,48 @@ env_file = BASE_DIR / '.env'
 if env_file.exists():
     environ.Env.read_env(str(env_file))
 
+IS_VERCEL = bool(os.environ.get('VERCEL') or os.environ.get('VERCEL_ENV'))
+
+try:
+    import daphne  # noqa: F401
+    _HAS_DAPHNE = True
+except ImportError:
+    _HAS_DAPHNE = False
+
+try:
+    import channels  # noqa: F401
+    _HAS_CHANNELS = True
+except ImportError:
+    _HAS_CHANNELS = False
+
 SECRET_KEY = env('SECRET_KEY', default='django-insecure-change-me-in-production-vote-system-2026')
 VOTE_HASH_SECRET = env('VOTE_HASH_SECRET', default=SECRET_KEY)
-DEBUG = env('DEBUG', default=True)
+DEBUG = env('DEBUG', default=not IS_VERCEL)
 
-ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['localhost', '127.0.0.1', '*'])
+ALLOWED_HOSTS = env.list(
+    'ALLOWED_HOSTS',
+    default=['localhost', '127.0.0.1', '.vercel.app', '*'],
+)
+if os.environ.get('VERCEL_URL') and os.environ['VERCEL_URL'] not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(os.environ['VERCEL_URL'])
+
 CSRF_TRUSTED_ORIGINS = env.list(
     'CSRF_TRUSTED_ORIGINS',
-    default=['http://localhost', 'http://127.0.0.1', 'http://localhost:8000', 'http://127.0.0.1:8000'],
+    default=[
+        'http://localhost',
+        'http://127.0.0.1',
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+        'https://*.vercel.app',
+    ],
 )
+if os.environ.get('VERCEL_URL'):
+    _v_origin = f"https://{os.environ['VERCEL_URL']}"
+    if _v_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_v_origin)
 
 INSTALLED_APPS = [
-    'daphne',
+    *(['daphne'] if (_HAS_DAPHNE and not IS_VERCEL) else []),
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -43,7 +74,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    'channels',
+    *(['channels'] if (_HAS_CHANNELS and not IS_VERCEL) else []),
     'core',
     'accounts',
     'voting',
@@ -85,10 +116,20 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
-# Database: MySQL 8 (utf8mb4, InnoDB) by default; USE_SQLITE=True for local dev/testing without MySQL
+# Database: Neon PostgreSQL (via DATABASE_URL) by default; USE_SQLITE=True only for local fallback
 USE_SQLITE = env.bool('USE_SQLITE', default=False)
+DATABASE_URL = env('DATABASE_URL', default='')
 
-if USE_SQLITE:
+if DATABASE_URL and not USE_SQLITE:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0 if IS_VERCEL else 60,
+            conn_health_checks=True,
+            ssl_require=True,
+        )
+    }
+elif USE_SQLITE:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -101,17 +142,15 @@ if USE_SQLITE:
 else:
     DATABASES = {
         'default': {
-            'ENGINE': 'django.db.backends.mysql',
-            'NAME': env('DB_NAME', default='doorasho_db'),
-            'USER': env('DB_USER', default='doorasho_user'),
-            'PASSWORD': env('DB_PASSWORD', default='doorasho_strong_pass'),
-            'HOST': env('DB_HOST', default='mysql'),
-            'PORT': env('DB_PORT', default='3306'),
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': env('DB_NAME', default='neondb'),
+            'USER': env('DB_USER', default='postgres'),
+            'PASSWORD': env('DB_PASSWORD', default=''),
+            'HOST': env('DB_HOST', default='localhost'),
+            'PORT': env('DB_PORT', default='5432'),
             'CONN_MAX_AGE': 60,
             'OPTIONS': {
-                'charset': 'utf8mb4',
-                'use_unicode': True,
-                'init_command': "SET sql_mode='STRICT_TRANS_TABLES', default_storage_engine=INNODB",
+                'sslmode': env('DB_SSLMODE', default='require'),
             },
         }
     }
@@ -133,6 +172,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Internationalization & Timezone
+# NOTE: Django 5.1 has no built-in 'so' locale files; Somali UI is handled by core/i18n.py.
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = env('TIME_ZONE', default='Africa/Mogadishu')
 USE_I18N = True
@@ -147,10 +187,11 @@ STORAGES = {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',
     },
     'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'
         if not DEBUG else 'django.contrib.staticfiles.storage.StaticFilesStorage',
     },
 }
+WHITENOISE_USE_FINDERS = True
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
@@ -250,8 +291,8 @@ if SECURE_HTTPS:
     CSRF_COOKIE_SECURE = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
-# Backups
-BACKUP_DIR = Path(env('BACKUP_DIR', default=str(BASE_DIR / 'backups')))
+# Backups (Vercel filesystem is read-only outside /tmp)
+BACKUP_DIR = Path('/tmp/backups') if IS_VERCEL else Path(env('BACKUP_DIR', default=str(BASE_DIR / 'backups')))
 BACKUP_RETENTION_DAYS = env.int('BACKUP_RETENTION_DAYS', default=14)
 
 LOGIN_URL = '/login/'

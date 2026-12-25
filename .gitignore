@@ -3,8 +3,12 @@ __pycache__/
 *.pyc
 *.pyo
 .env
+.env*.local
+.neon
+.vercel
 db.sqlite3
 staticfiles/
 media/candidates/
 backups/
 .DS_Store
+node_modules/
