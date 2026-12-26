@@ -28,7 +28,12 @@ from core.security import create_notification, log_audit
 from core.tasks import run_database_backup
 from dashboard.broadcast import broadcast_results_update
 from dashboard.exports import export_results_csv, export_results_pdf, export_results_xlsx
-from voting.models import Candidate, ElectionSetting, validate_and_resize_candidate_photo
+from voting.models import (
+    Candidate,
+    ElectionSetting,
+    file_to_data_url,
+    validate_and_resize_candidate_photo,
+)
 from voting.services import (
     VoteCastError,
     cast_vote_atomic,
@@ -272,7 +277,7 @@ class AdminCandidateListCreateAPIView(APIView):
         if photo:
             try:
                 processed = validate_and_resize_candidate_photo(photo)
-                candidate.photo.save(processed.name, processed, save=False)
+                candidate.photo_data = file_to_data_url(processed)
             except DjangoValidationError as exc:
                 return Response({'error': exc.message}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -322,17 +327,26 @@ class AdminCandidateDetailAPIView(APIView):
             c.is_active = str(request.data.get('is_active')).lower() not in ('false', '0', 'no')
 
         remove_photo = str(request.data.get('remove_photo', 'false')).lower() in ('true', '1', 'yes')
-        if remove_photo and c.photo:
-            c.photo.delete(save=False)
-            c.photo = None
+        if remove_photo:
+            c.photo_data = ''
+            if c.photo:
+                try:
+                    c.photo.delete(save=False)
+                except Exception:
+                    pass
+                c.photo = None
 
         photo = request.FILES.get('photo')
         if photo:
             try:
                 processed = validate_and_resize_candidate_photo(photo)
+                c.photo_data = file_to_data_url(processed)
                 if c.photo:
-                    c.photo.delete(save=False)
-                c.photo.save(processed.name, processed, save=False)
+                    try:
+                        c.photo.delete(save=False)
+                    except Exception:
+                        pass
+                    c.photo = None
             except DjangoValidationError as exc:
                 return Response({'error': exc.message}, status=status.HTTP_400_BAD_REQUEST)
 

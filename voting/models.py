@@ -1,3 +1,4 @@
+import base64
 import io
 import os
 from datetime import timedelta
@@ -58,6 +59,19 @@ def validate_and_resize_candidate_photo(uploaded_file):
     return ContentFile(buffer.read(), name=f'{base_name}_400x400{out_ext}')
 
 
+def file_to_data_url(content_file) -> str:
+    """Encode a resized ContentFile as a Base64 data URL for DB persistence (Vercel-safe)."""
+    content_file.seek(0)
+    raw = content_file.read()
+    ext = os.path.splitext(content_file.name or '')[1].lower()
+    mime = {
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+    }.get(ext, 'image/jpeg')
+    b64 = base64.b64encode(raw).decode('ascii')
+    return f'data:{mime};base64,{b64}'
+
+
 class Candidate(models.Model):
     """Election candidate."""
 
@@ -65,6 +79,7 @@ class Candidate(models.Model):
     party = models.CharField(max_length=150)
     bio = models.TextField(blank=True)
     photo = models.ImageField(upload_to='candidates/', null=True, blank=True)
+    photo_data = models.TextField(blank=True, default='')
     color = models.CharField(max_length=20, default='#2563EB')
     position = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -75,6 +90,14 @@ class Candidate(models.Model):
 
     def __str__(self):
         return f"{self.full_name} ({self.party})"
+
+    @property
+    def photo_src(self) -> str | None:
+        if self.photo_data:
+            return self.photo_data
+        if self.photo:
+            return self.photo.url
+        return None
 
     @property
     def initials(self) -> str:

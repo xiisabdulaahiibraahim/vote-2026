@@ -74,8 +74,8 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {% for c in candidates %}
           <div class="flex items-center gap-3.5 p-3.5 rounded-xl border" style="border-color: var(--border-color); background-color: var(--bg-subtle);">
-            {% if c.photo %}
-              <img src="{{ c.photo.url }}" alt="{{ c.full_name }}" class="w-14 h-14 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-color);">
+            {% if c.photo_src %}
+              <img src="{{ c.photo_src }}" alt="{{ c.full_name }}" class="w-14 h-14 rounded-xl object-cover shrink-0 border" style="border-color: var(--border-color);">
             {% else %}
               <div class="w-14 h-14 rounded-xl flex items-center justify-center text-white font-bold text-lg shrink-0" style="background-color: {{ c.color }};">
                 {{ c.initials }}

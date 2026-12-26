@@ -30,9 +30,9 @@
         {% for c in candidates %}
           <article class="app-card p-4 sm:p-5 flex flex-col items-center text-center justify-between gap-4 hover:shadow-md transition">
             <div class="w-full flex flex-col items-center">
-              {% if c.photo %}
+              {% if c.photo_src %}
                 <img
-                  src="{{ c.photo.url }}"
+                  src="{{ c.photo_src }}"
                   alt="{{ c.full_name }}"
                   class="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover border-2 shadow-sm"
                   style="border-color: var(--border-color);"

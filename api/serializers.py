@@ -23,7 +23,7 @@ class CandidateSerializer(serializers.ModelSerializer):
         ]
 
     def get_photo_url(self, obj):
-        return obj.photo.url if obj.photo else None
+        return obj.photo_src
 
 
 class VoterAdminSerializer(serializers.ModelSerializer):

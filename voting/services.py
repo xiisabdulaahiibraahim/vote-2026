@@ -178,7 +178,7 @@ def compute_results_payload(include_notifications: bool = False) -> dict:
             'full_name': c.full_name,
             'party': c.party,
             'bio': c.bio,
-            'photo_url': c.photo.url if c.photo else None,
+            'photo_url': c.photo_src,
             'initials': c.initials,
             'color': c.color,
             'position': c.position,
