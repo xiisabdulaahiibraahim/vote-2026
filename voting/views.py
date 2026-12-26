@@ -29,7 +29,6 @@ def landing_view(request):
     setting = ElectionSetting.get_solo()
     sync_election_time_state(setting)
     effective_status = get_effective_election_status(setting)
-    candidates = Candidate.objects.filter(is_active=True).order_by('position', 'full_name')
     target_iso = setting.start_at.isoformat() if effective_status == 'NOT_STARTED' else setting.end_at.isoformat()
 
     return render(
@@ -39,7 +38,6 @@ def landing_view(request):
             'setting': setting,
             'effective_status': effective_status,
             'status_label': get_status_label_so(effective_status),
-            'candidates': candidates,
             'target_iso': target_iso,
             'show_public_results': setting.show_public_results and effective_status == 'CLOSED',
         },

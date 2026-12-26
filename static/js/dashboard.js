@@ -494,12 +494,52 @@ function adminDashboard(initialPayload, isReadOnly) {
       };
     },
 
-    onCandPhotoSelected(e) {
+    compressImageToSquare400(file) {
+      return new Promise((resolve) => {
+        if (!file || !file.type.startsWith('image/')) {
+          resolve(file);
+          return;
+        }
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          const size = 400;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(file);
+                return;
+              }
+              const baseName = (file.name || 'candidate').replace(/\.[^.]+$/, '');
+              resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+            },
+            'image/jpeg',
+            0.82
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+        };
+        img.src = objectUrl;
+      });
+    },
+
+    async onCandPhotoSelected(e) {
       const file = e.target.files[0];
       if (!file) return;
-      this.candModal.photoFile = file;
       this.candModal.removePhoto = false;
       this.candModal.previewUrl = URL.createObjectURL(file);
+      this.candModal.photoFile = await this.compressImageToSquare400(file);
     },
 
     clearCandPhoto() {
@@ -508,14 +548,15 @@ function adminDashboard(initialPayload, isReadOnly) {
       this.candModal.removePhoto = true;
     },
 
-    onCandInlinePhotoSelected(e) {
+    async onCandInlinePhotoSelected(e) {
       const file = e.target.files[0];
       if (!file) return;
-      this.candInline.photoFile = file;
       this.candInline.previewUrl = URL.createObjectURL(file);
+      this.candInline.photoFile = await this.compressImageToSquare400(file);
     },
 
     async saveCandidateInline() {
+      if (this.loadingAction) return;
       if (!this.candInline.full_name.trim() || !this.candInline.party.trim()) {
         this.showToast('Magaca iyo xisbiga musharaxa waa qasab.', 'error');
         return;
@@ -545,14 +586,14 @@ function adminDashboard(initialPayload, isReadOnly) {
         const fileInput = document.getElementById('inlineCandPhotoInput');
         if (fileInput) fileInput.value = '';
         this.showToast('Musharax cusub waa la daray.');
-        await this.loadCandidatesAdmin();
-        await this.fetchResults();
+        await Promise.all([this.loadCandidatesAdmin(), this.fetchResults()]);
       } finally {
         this.loadingAction = false;
       }
     },
 
     async saveCandidate() {
+      if (this.loadingAction) return;
       this.loadingAction = true;
       try {
         const fd = new FormData();
@@ -579,8 +620,7 @@ function adminDashboard(initialPayload, isReadOnly) {
         }
         this.candModal.open = false;
         this.showToast(isEdit ? 'Musharaxa waa la cusboonaysiiyay.' : 'Musharax cusub waa la daray.');
-        await this.loadCandidatesAdmin();
-        await this.fetchResults();
+        await Promise.all([this.loadCandidatesAdmin(), this.fetchResults()]);
       } finally {
         this.loadingAction = false;
       }
